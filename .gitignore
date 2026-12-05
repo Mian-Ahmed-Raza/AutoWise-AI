@@ -21,13 +21,11 @@ htmlcov/
 *.pem
 *.key
 
-# Data and generated model artifacts (keep raw dataset policy explicit)
+# Data and generated model artifacts
+# Keep model artifacts for deployment
 data/processed/
-ml/models/*
 !ml/models/.gitkeep
 *.joblib
-*.pkl
-*.pickle
 
 # Node
 node_modules/

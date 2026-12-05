@@ -1,0 +1,52 @@
+{
+  "training_date": "2026-12-05T18:58:30.561615",
+  "best_model": "XGBoost",
+  "metrics": {
+    "Ridge Regression": {
+      "mae": 886987.4890188345,
+      "rmse": 1912832.6095339325,
+      "r2": 0.7449406929795543,
+      "mape": 41.428616516347574
+    },
+    "Random Forest": {
+      "mae": 333399.07902142324,
+      "rmse": 908585.1918242006,
+      "r2": 0.9424535482985181,
+      "mape": 10.569031891048738
+    },
+    "XGBoost": {
+      "mae": 327495.9633877202,
+      "rmse": 821739.2048790442,
+      "r2": 0.9529288014622264,
+      "mape": 10.95157407080566
+    },
+    "CatBoost": {
+      "mae": 400839.4113598707,
+      "rmse": 878551.476848668,
+      "r2": 0.9461951199144549,
+      "mape": 13.712818246801012
+    }
+  },
+  "numerical_features": [
+    "year",
+    "engine",
+    "mileage",
+    "vehicle_age",
+    "mileage_per_year"
+  ],
+  "categorical_features": [
+    "make",
+    "model",
+    "transmission",
+    "fuel",
+    "body",
+    "city",
+    "registered",
+    "engine_category",
+    "mileage_category",
+    "age_category",
+    "city_tier",
+    "make_model"
+  ],
+  "reference_year": 2026
+}

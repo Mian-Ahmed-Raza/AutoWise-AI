@@ -34,7 +34,7 @@ def health_check():
 @api_bp.route('/metadata', methods=['GET'])
 def metadata():
     """Get API metadata."""
-    pred_service = get_prediction_service()
+    from app.ml_loader import METADATA
     
     metadata_info = {
         'name': 'AutoWise AI API',
@@ -43,9 +43,9 @@ def metadata():
     }
     
     # Add model metadata if available
-    if pred_service._metadata:
-        metadata_info['model'] = pred_service._metadata.get('best_model')
-        metadata_info['model_metrics'] = pred_service._metadata.get('metrics')
+    if METADATA:
+        metadata_info['model'] = METADATA.get('best_model')
+        metadata_info['model_metrics'] = METADATA.get('metrics')
     
     return jsonify(metadata_info)
 

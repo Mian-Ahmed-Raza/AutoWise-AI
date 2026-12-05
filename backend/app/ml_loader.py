@@ -138,12 +138,13 @@ def prepare_input(vehicle_data: Dict[str, Any]) -> pd.DataFrame:
     categorical_features = get_categorical_features()
     all_features = numerical_features + categorical_features
     
-    available_features = [f for f in all_features if f in df.columns]
-    
-    for feature in available_features:
+    # Add missing features with default values
+    for feature in all_features:
         if feature not in df.columns:
             df[feature] = 'Unknown' if feature in categorical_features else 0
     
+    # Return only the features that exist
+    available_features = [f for f in all_features if f in df.columns]
     return df[available_features]
 
 

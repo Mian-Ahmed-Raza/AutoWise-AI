@@ -6,10 +6,10 @@ services:
     image: mysql:8.0
     container_name: autowise-mysql
     environment:
-      MYSQL_ROOT_PASSWORD: rootpassword
-      MYSQL_DATABASE: autowise_ai
-      MYSQL_USER: autowise
-      MYSQL_PASSWORD: autowise123
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-autowise_ai}
+      MYSQL_USER: ${MYSQL_USER:-autowise}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-autowise123}
     ports:
       - "3306:3306"
     volumes:
@@ -32,6 +32,7 @@ services:
       - MYSQL_USER=autowise
       - MYSQL_PASSWORD=autowise123
       - MYSQL_DATABASE=autowise_ai
+      - CORS_ORIGINS=*
     ports:
       - "5000:5000"
     depends_on:
@@ -41,29 +42,17 @@ services:
       - ./ml/models:/app/ml/models
       - ./data:/app/data
 
-  # Frontend
-  frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile
-    container_name: autowise-frontend
+  # Frontend Nginx Server
+  nginx:
+    image: nginx:alpine
+    container_name: autowise-nginx
     ports:
-      - "80:80"
-      - "443:443"
+      - "8080:80"
+    volumes:
+      - ./frontend/dist:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
     depends_on:
       - backend
-    volumes:
-      - ./frontend/dist:/usr/share/nginx/html
-    nginx:
-      image: nginx:alpine
-      container_name: autowise-nginx
-      ports:
-        - "8080:80"
-      volumes:
-        - ./frontend/dist:/usr/share/nginx/html
-        - ./nginx.conf:/etc/nginx/nginx.conf:ro
-      depends_on:
-        - backend
 
 volumes:
   mysql_data:
