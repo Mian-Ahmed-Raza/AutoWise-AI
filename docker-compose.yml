@@ -1,0 +1,69 @@
+version: '3.8'
+
+services:
+  # MySQL Database
+  mysql:
+    image: mysql:8.0
+    container_name: autowise-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: autowise_ai
+      MYSQL_USER: autowise
+      MYSQL_PASSWORD: autowise123
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 20s
+      retries: 10
+
+  # Backend API
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: autowise-backend
+    environment:
+      - FLASK_DEBUG=False
+      - MYSQL_HOST=mysql
+      - MYSQL_PORT=3306
+      - MYSQL_USER=autowise
+      - MYSQL_PASSWORD=autowise123
+      - MYSQL_DATABASE=autowise_ai
+    ports:
+      - "5000:5000"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - ./ml/models:/app/ml/models
+      - ./data:/app/data
+
+  # Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: autowise-frontend
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend/dist:/usr/share/nginx/html
+    nginx:
+      image: nginx:alpine
+      container_name: autowise-nginx
+      ports:
+        - "8080:80"
+      volumes:
+        - ./frontend/dist:/usr/share/nginx/html
+        - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      depends_on:
+        - backend
+
+volumes:
+  mysql_data:
