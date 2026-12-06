@@ -24,7 +24,7 @@ def health_check():
     return jsonify({
         'status': 'healthy',
         'service': 'AutoWise AI API',
-        'version': '1.0.0',
+        'version': '2.0.0',
         'ml_model_loaded': pred_service.is_ready(),
         'analytics_ready': analytics_service.is_ready(),
         'database_available': database.get_connection() is not None
@@ -38,7 +38,7 @@ def metadata():
     
     metadata_info = {
         'name': 'AutoWise AI API',
-        'version': '1.0.0',
+        'version': '2.0.0',
         'description': 'AI-powered Pakistani used-car price prediction and market analytics',
     }
     
@@ -108,6 +108,17 @@ def predict():
     
     # Make prediction
     result = pred_service.predict(data)
+    if result.get('status') == 'success':
+        analytics = get_analytics_service()
+        result['market'] = analytics.market_context(data.get('make'), data.get('model'))
+        similar = analytics.search_vehicles({
+            'make': data.get('make') or '',
+            'model': data.get('model') or '',
+            'sort': 'year_desc',
+            'page': 1,
+            'page_size': 4,
+        })
+        result['similar'] = similar.get('results', [])
     
     # Save to history if session_id is provided
     session_id = data.get('session_id')
@@ -227,19 +238,7 @@ def compare_vehicles():
         make = vehicle.get('make')
         model = vehicle.get('model')
         
-        market_data = None
-        if make and analytics_service.is_ready():
-            df = analytics_service._data
-            if df is not None:
-                make_df = df[df['make'] == make]
-                if model:
-                    model_df = make_df[make_df['model'] == model]
-                    if len(model_df) > 0:
-                        market_data = {
-                            'count': len(model_df),
-                            'avg_price': float(model_df['price'].mean()),
-                            'median_price': float(model_df['price'].median())
-                        }
+        market_data = analytics_service.market_context(make, model) if make else None
         
         results.append({
             'vehicle': vehicle,
@@ -333,16 +332,22 @@ def get_insights():
             if old_years:
                 avg_old = sum(y['avg_price'] for y in old_years) / len(old_years)
                 
-                depreciation = ((avg_old - avg_recent) / avg_old) * 100
+                # Unweighted mean of yearly average listing prices. This is not
+                # the depreciation path of one vehicle.
+                gap = ((avg_recent - avg_old) / avg_recent) * 100 if avg_recent else 0
                 
                 insights.append({
                     'type': 'depreciation',
-                    'title': 'Average Depreciation',
-                    'description': f"Vehicles from 2015 and older are approximately {abs(depreciation):.1f}% cheaper than 2020+ models",
+                    'title': 'Listing prices by age group',
+                    'description': (
+                        f"The unweighted mean of yearly average prices for 2015 and older "
+                        f"is {gap:.1f}% below the same figure for 2020 and newer. "
+                        f"These are different cars listed at one time, not one car tracked over years."
+                    ),
                     'data': {
                         'avg_price_2020_plus': avg_recent,
                         'avg_price_2015_and_older': avg_old,
-                        'depreciation_percent': depreciation
+                        'depreciation_percent': gap
                     }
                 })
     
@@ -460,6 +465,105 @@ def clear_history():
         return jsonify({'status': 'error', 'message': 'Failed to clear history'}), 500
     
     return jsonify({'status': 'success', 'message': 'History cleared'})
+
+
+# ==================== Catalogue, dashboard, reports ====================
+
+@api_bp.route('/system/info', methods=['GET'])
+def system_info():
+    """Product and dataset metadata for the settings page."""
+    overview = get_analytics_service().get_overview()
+    return jsonify({
+        'status': 'success',
+        'name': 'AutoWise AI',
+        'version': '2.0.0',
+        'dataset': 'PakWheels used-car listings',
+        'analysis': overview.get('exclusions'),
+        'counts': {
+            'listings': overview.get('total_listings'),
+            'manufacturers': overview.get('manufacturer_count'),
+            'models': overview.get('model_count'),
+            'cities': overview.get('city_count'),
+        },
+        'limitations': [
+            'Figures describe historical listings in this dataset, not a live market.',
+            'The model estimates a listing price. It does not inspect the car.',
+            'Favourites stay in this browser. Valuation history is stored in MySQL when the database is available, and also kept in this browser.',
+        ],
+    })
+
+
+@api_bp.route('/dashboard/summary', methods=['GET'])
+def dashboard_summary():
+    return jsonify(get_analytics_service().get_overview())
+
+
+@api_bp.route('/dashboard/charts', methods=['GET'])
+def dashboard_charts():
+    return jsonify(get_analytics_service().get_dashboard_charts())
+
+
+@api_bp.route('/vehicles', methods=['GET'])
+def search_vehicles():
+    params = {
+        'q': request.args.get('q', ''),
+        'make': request.args.get('make', ''),
+        'model': request.args.get('model', ''),
+        'city': request.args.get('city', ''),
+        'fuel': request.args.get('fuel', ''),
+        'transmission': request.args.get('transmission', ''),
+        'year_min': request.args.get('year_min', ''),
+        'year_max': request.args.get('year_max', ''),
+        'price_min': request.args.get('price_min', ''),
+        'price_max': request.args.get('price_max', ''),
+        'mileage_min': request.args.get('mileage_min', ''),
+        'mileage_max': request.args.get('mileage_max', ''),
+        'engine_min': request.args.get('engine_min', ''),
+        'engine_max': request.args.get('engine_max', ''),
+        'sort': request.args.get('sort', 'price_asc'),
+        'page': request.args.get('page', 1),
+        'page_size': request.args.get('page_size', 12),
+    }
+    try:
+        return jsonify(get_analytics_service().search_vehicles(params))
+    except (TypeError, ValueError):
+        return jsonify({'status': 'error', 'message': 'Invalid filter value'}), 400
+
+
+@api_bp.route('/vehicles/<int:vehicle_id>', methods=['GET'])
+def vehicle_detail(vehicle_id):
+    result = get_analytics_service().get_vehicle(vehicle_id)
+    status = 200 if result.get('status') == 'success' else 404
+    return jsonify(result), status
+
+
+@api_bp.route('/analytics/scatter', methods=['GET'])
+def analytics_scatter():
+    sample = request.args.get('sample', 400, type=int)
+    return jsonify(get_analytics_service().get_scatter(sample))
+
+
+@api_bp.route('/reports/valuation', methods=['POST'])
+def valuation_report():
+    """Return a PDF built from the supplied prediction. Nothing is stored."""
+    from app.services.report_service import build_valuation_pdf
+
+    data = request.get_json(silent=True) or {}
+    if data.get('predicted_price') in (None, ''):
+        return jsonify({'status': 'error', 'message': 'predicted_price is required'}), 400
+    try:
+        pdf = build_valuation_pdf(data)
+    except Exception as exc:
+        logger.exception("PDF generation failed")
+        return jsonify({'status': 'error', 'message': 'Could not build the report'}), 500
+    from flask import Response
+    report_id = str(data.get('report_id') or 'valuation')
+    safe_name = ''.join(ch for ch in report_id if ch.isalnum() or ch in '-_')[:40] or 'valuation'
+    return Response(
+        pdf,
+        mimetype='application/pdf',
+        headers={'Content-Disposition': f'attachment; filename="{safe_name}.pdf"'},
+    )
 
 
 # ==================== Error Handlers ====================

@@ -23,8 +23,11 @@ DB_CONFIG = {
     'charset': 'utf8mb4'
 }
 
-# CORS configuration
-CORS_ORIGINS = os.environ.get('CORS_ORIGINS', '*')
+# CORS configuration. Comma-separated origins. Do not use * in production.
+CORS_ORIGINS = os.environ.get(
+    'CORS_ORIGINS',
+    'http://localhost:5173,http://127.0.0.1:5173,http://localhost:8080',
+)
 
 # CSV Dataset path
 DATASET_PATH = str(DATA_DIR / "pakistan_used_cars.csv")

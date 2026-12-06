@@ -8,3 +8,4 @@ xgboost
 joblib
 mysql-connector-python
 cryptography
+fpdf2

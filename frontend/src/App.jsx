@@ -1,26 +1,35 @@
-import { Routes, Route, Navigate } from 'react-router-dom';
-import Layout from './components/layout/Layout';
-import Dashboard from './pages/Dashboard';
-import Predictor from './pages/Predictor';
-import Analytics from './pages/Analytics';
-import Compare from './pages/Compare';
-import Insights from './pages/Insights';
-import History from './pages/History';
+import { Navigate, Route, Routes } from 'react-router-dom'
+import AppShell from './components/layout/AppShell'
+import Overview from './pages/Overview'
+import Valuation from './pages/Valuation'
+import Explore from './pages/Explore'
+import VehicleDetail from './pages/VehicleDetail'
+import Compare from './pages/Compare'
+import Market from './pages/Market'
+import Garage from './pages/Garage'
+import HistoryPage from './pages/HistoryPage'
+import Reports from './pages/Reports'
+import Settings from './pages/Settings'
 
-function App() {
+export default function App() {
   return (
     <Routes>
-      <Route path="/" element={<Layout />}>
-        <Route index element={<Navigate to="/dashboard" replace />} />
-        <Route path="dashboard" element={<Dashboard />} />
-        <Route path="predict" element={<Predictor />} />
-        <Route path="analytics" element={<Analytics />} />
+      <Route element={<AppShell />}>
+        <Route index element={<Overview />} />
+        <Route path="valuation" element={<Valuation />} />
+        <Route path="explore" element={<Explore />} />
+        <Route path="explore/:id" element={<VehicleDetail />} />
         <Route path="compare" element={<Compare />} />
-        <Route path="insights" element={<Insights />} />
-        <Route path="history" element={<History />} />
+        <Route path="market" element={<Market />} />
+        <Route path="garage" element={<Garage />} />
+        <Route path="history" element={<HistoryPage />} />
+        <Route path="reports" element={<Reports />} />
+        <Route path="settings" element={<Settings />} />
+        <Route path="dashboard" element={<Navigate to="/" replace />} />
+        <Route path="predict" element={<Navigate to="/valuation" replace />} />
+        <Route path="analytics" element={<Navigate to="/market" replace />} />
+        <Route path="insights" element={<Navigate to="/market" replace />} />
       </Route>
     </Routes>
-  );
+  )
 }
-
-export default App;

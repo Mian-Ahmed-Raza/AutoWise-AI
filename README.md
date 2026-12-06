@@ -1,290 +1,79 @@
-# AutoWise AI
+# AutoWise AI 2.0
 
-AI-powered Pakistani Used-Car Price Prediction and Market Analytics Platform
+Your intelligent automotive companion for Pakistan’s used-car listings.
 
-![AutoWise AI](https://via.placeholder.com/1200x400/1e293b/0ea5e9?text=AutoWise+AI)
+AutoWise estimates a listing price with a saved XGBoost model, lets you browse the PakWheels extract, compare up to three vehicles, and read dataset statistics. It is not a live marketplace and it does not include an assistant or user accounts.
 
-## Overview
+## Features
 
-AutoWise AI is a comprehensive full-stack web application that provides:
+- Overview of the cleaned listing set: counts, median and mean price, distribution, cities, and budget buckets
+- Valuation form driven by the trained model, with a test-MAE error band and similar listings
+- Searchable catalogue with pagination and a detail page
+- Side-by-side comparison without a made-up winner
+- Market charts for manufacturers, cities, years, mileage, and engine size
+- Favourites kept in the browser
+- Valuation history in MySQL when it is available, and in the browser otherwise
+- One-page PDF report generated from the estimate you just made
+- Settings for number format and a plain statement of the data limits
 
-- **Accurate Price Predictions**: ML-powered price estimation using XGBoost (R² = 0.953)
-- **Market Analytics**: Real-time insights with interactive charts
-- **Vehicle Comparison**: Compare 2-5 vehicles side-by-side
-- **Intelligent Insights**: Data-driven market analysis
-- **Prediction History**: Anonymous session-based history
+## Stack
 
-## Quick Start
+React 18, Vite, Tailwind CSS, Recharts, Framer Motion, and Axios.
 
-### Prerequisites
+Flask, pandas, scikit-learn, XGBoost, and Joblib. MySQL is optional and is accessed with `mysql-connector`. The interface does not use SQLAlchemy.
 
-- Python 3.12+
-- Node.js 18+
-- MySQL 8.0 (optional - works without database)
+## Dataset and model
 
-### Local Development Setup
+`data/raw/pakistan_used_cars.csv` has 77,878 rows and 14 columns. Training kept 69,521 rows. The target is `price`.
 
-1. **Clone the repository**
+Held-out XGBoost result: R² 0.9529, MAE PKR 327,496, RMSE PKR 821,739, MAPE 10.95%. R² is variance explained, not accuracy. The full comparison is in `docs/ML_METHODOLOGY.md`.
 
-2. **Set up Python environment**
-   ```bash
-   # Create virtual environment
-   python -m venv venv
-   
-   # Activate (Windows)
-   venv\Scripts\activate
-   # Activate (Linux/Mac)
-   source venv/bin/activate
-   
-   # Install dependencies
-   pip install -r requirements.txt
-   pip install -r backend/requirements.txt
-   pip install -r ml/requirements.txt
-   ```
+Training and the API both call `ml/src/feature_engineering.py`.
 
-3. **Train the ML model** (if model files don't exist)
-   ```bash
-   python ml/src/train.py
-   ```
-   
-   This will train XGBoost, Random Forest, CatBoost, and Ridge Regression models, then save the best one (XGBoost).
+## Run it locally
 
-4. **Start the backend**
-   ```bash
-   python backend/run.py
-   ```
-   
-   Backend runs at: http://localhost:5000
+```powershell
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt -r backend/requirements.txt -r ml/requirements.txt
+python backend/run.py
+```
 
-5. **Set up and run the frontend**
-   ```bash
-   cd frontend
-   npm install
-   npm run dev
-   ```
-   
-   Frontend runs at: http://localhost:5173
+In another terminal:
 
-### Production Build
-
-```bash
+```powershell
 cd frontend
 npm install
-npm run build
+npm run dev
 ```
 
-The built files are in `frontend/dist/`
+Open http://localhost:5173. The API is http://localhost:5000/api/health.
 
-## Docker Deployment
+Model files in `ml/models/` are already trained. Run `python ml/src/train.py` only when you want to replace them.
 
-### Using Docker Compose
+Copy `.env.example` if you want MySQL or a non-default port. The API still starts when MySQL refuses the connection; history writes then fail and the browser copy is used.
 
-1. **Configure environment** (optional - defaults work for local)
-   ```bash
-   cp .env.example .env
-   # Edit .env with your settings
-   ```
+## Tests and build
 
-2. **Build and run**
-   ```bash
-   docker-compose up -d
-   ```
+These were run in this workspace:
 
-3. **Access the application**
-   - Frontend: http://localhost:8080
-   - Backend API: http://localhost:5000
+- `python -m pytest ml/tests/test_ml.py backend/tests/test_api.py -q` — 28 passed
+- Additional catalogue and PDF tests — 4 passed
+- `npm run build` in `frontend` — succeeded
 
-### Manual Docker Build
+Docker is not installed here, so `docker compose up --build` was not executed. The Compose file, backend Dockerfile, and Nginx config are in the repository and described in `docs/DEPLOYMENT.md`.
 
-```bash
-# Build backend
-docker build -f Dockerfile.backend -t autowise-backend .
+## Documentation
 
-# Build frontend
-cd frontend && docker build -t autowise-frontend .
+- `docs/AUTOWISE_V2_AUDIT.md` — what was reused and what changed
+- `docs/ARCHITECTURE.md`
+- `docs/API_DOCUMENTATION.md`
+- `docs/ML_METHODOLOGY.md`
+- `docs/DEPLOYMENT.md`
+- `docs/USER_GUIDE.md`
 
-# Run containers
-docker run -p 5000:5000 autowise-backend
-docker run -p 8080:80 autowise-frontend
-```
+## Limits
 
-## API Documentation
+The estimate ignores condition, ownership, and accidents because those columns do not exist. Listing prices are not sale prices. Generic car marks are not photographs. Favourites do not follow you to another browser. Do not deploy with `CORS_ORIGINS=*`.
 
-### System Endpoints
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/health` | GET | Health check |
-| `/api/metadata` | GET | API metadata and model info |
-
-### Vehicle Data
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/vehicles/makes` | GET | List all makes |
-| `/api/vehicles/models?make=Toyota` | GET | List models for make |
-| `/api/vehicles/cities` | GET | List all cities |
-| `/api/vehicles/filters` | GET | All filter options |
-
-### Prediction
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/predict` | POST | Predict vehicle price |
-
-Example:
-```bash
-curl -X POST http://localhost:5000/api/predict \
-  -H "Content-Type: application/json" \
-  -d '{
-    "make": "Toyota",
-    "model": "Corolla",
-    "year": 2020,
-    "engine": 1300,
-    "mileage": 50000,
-    "city": "Lahore",
-    "transmission": "Automatic",
-    "fuel": "Petrol",
-    "body": "Sedan"
-  }'
-```
-
-### Analytics
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/analytics/overview` | GET | Market overview stats |
-| `/api/analytics/prices` | GET | Price distribution |
-| `/api/analytics/brands` | GET | Brand analysis |
-| `/api/analytics/cities` | GET | City analysis |
-| `/api/analytics/trends` | GET | Year trends |
-| `/api/analytics/engine` | GET | Engine analysis |
-
-### Comparison & Insights
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/compare` | POST | Compare vehicles |
-| `/api/insights` | POST | Get market insights |
-
-### History
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/history?session_id=xxx` | GET | Get prediction history |
-| `/api/history` | POST | Add to history |
-| `/api/history?session_id=xxx` | DELETE | Clear history |
-
-## Running Tests
-
-```bash
-# ML inference tests
-python -m pytest ml/tests/test_ml.py -v
-
-# API endpoint tests (requires running backend)
-python -m pytest backend/tests/test_api.py -v
-
-# Frontend build test
-cd frontend && npm run build
-```
-
-## Environment Variables
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `FLASK_DEBUG` | True | Flask debug mode |
-| `SECRET_KEY` | - | Flask secret key |
-| `PORT` | 5000 | Backend port |
-| `MYSQL_HOST` | localhost | Database host |
-| `MYSQL_PORT` | 3306 | Database port |
-| `MYSQL_USER` | root | Database user |
-| `MYSQL_PASSWORD` | - | Database password |
-| `MYSQL_DATABASE` | autowise_ai | Database name |
-| `CORS_ORIGINS` | * | CORS allowed origins |
-
-## Technology Stack
-
-### Frontend
-- React 18 + Vite
-- Tailwind CSS
-- React Router
-- Recharts
-- Axios
-- Lucide React
-
-### Backend
-- Python 3.12
-- Flask + Flask-CORS
-- MySQL (optional)
-
-### Machine Learning
-- XGBoost (Best: R² = 0.953)
-- Scikit-learn
-- Pandas + NumPy
-- Joblib
-
-## Project Structure
-
-```
-AutoWise-AI/
-├── frontend/               # React application
-│   ├── src/
-│   │   ├── components/    # Layout components
-│   │   ├── pages/         # Page components
-│   │   ├── services/      # API services
-│   │   └── App.jsx        # Main app
-│   ├── dist/              # Production build
-│   └── Dockerfile         # Frontend container
-├── backend/               # Flask API
-│   ├── app/
-│   │   ├── routes/        # API endpoints
-│   │   ├── services/      # Business logic
-│   │   ├── models/        # Database
-│   │   ├── ml_loader.py   # ML loader
-│   │   └── config.py      # Configuration
-│   ├── tests/             # API tests
-│   └── run.py             # Entry point
-├── ml/                    # Machine learning
-│   ├── src/               # ML source code
-│   ├── models/            # Trained models
-│   ├── tests/             # ML tests
-│   └── reports/           # Training reports
-├── data/
-│   └── raw/               # Dataset
-├── database/
-│   └── schema.sql         # Database schema
-├── docker-compose.yml     # Docker orchestration
-├── nginx.conf             # Nginx config
-├── Dockerfile.backend     # Backend container
-└── requirements.txt       # Python deps
-```
-
-## Model Performance
-
-| Model | R² Score | MAE (PKR) | RMSE (PKR) | MAPE (%) |
-|-------|----------|-----------|------------|----------|
-| **XGBoost** | **0.9529** | 327,496 | 821,739 | 10.95 |
-| CatBoost | 0.9462 | 400,839 | 878,551 | 13.71 |
-| Random Forest | 0.9425 | 333,399 | 908,585 | 10.57 |
-| Ridge Regression | 0.7449 | 886,987 | 1,912,833 | 41.43 |
-
-**Best Model**: XGBoost with R² = 0.9529
-
-## Dataset
-
-- **Source**: PakWheels listings
-- **Records**: ~72,000+ cleaned records
-- **Features**: 14 columns
-- **Target**: Price (PKR)
-
-## Disclaimer
-
-Model outputs are experimental estimates based on available data and should not be treated as official vehicle valuations or financial advice. Actual market prices may vary.
-
-## License
-
-This project is for educational purposes.
-
----
-
-**AutoWise AI** - Empowering Pakistani car buyers with data-driven insights
+Screenshots are not included because this pass did not capture a browser session.

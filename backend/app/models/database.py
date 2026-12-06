@@ -2,6 +2,7 @@
 Database connection and models for AutoWise AI
 """
 import logging
+import re
 from datetime import datetime
 from typing import Optional, List, Dict, Any
 import mysql.connector
@@ -38,8 +39,12 @@ class Database:
             conn = mysql.connector.connect(**config_without_db)
             
             # Create database if not exists
+            db_name = DB_CONFIG['database']
+            if not re.fullmatch(r'[A-Za-z0-9_]+', db_name or ''):
+                logger.error('Refusing unsafe database name')
+                return None
             cursor = conn.cursor()
-            cursor.execute(f"CREATE DATABASE IF NOT EXISTS {DB_CONFIG['database']}")
+            cursor.execute(f"CREATE DATABASE IF NOT EXISTS `{db_name}`")
             cursor.close()
             conn.close()
             

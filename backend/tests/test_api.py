@@ -31,7 +31,7 @@ class TestHealthEndpoint:
         assert resp.status_code == 200
         data = resp.json()
         assert data['name'] == 'AutoWise AI API'
-        assert data['version'] == '1.0.0'
+        assert data['version'] == '2.0.0'
 
 
 class TestVehicleEndpoints:
@@ -277,5 +277,44 @@ class TestInsightsEndpoint:
         assert len(data['insights']) > 0
 
 
-if __name__ == '__main__':
-    pytest.main([__file__, '-v'])
+class TestCatalogueAndReports:
+    """Catalogue pagination and PDF generation."""
+
+    def test_vehicle_search_pagination(self):
+        resp = requests.get(f"{BASE_URL}/vehicles", params={"make": "Toyota", "page": 1, "page_size": 2})
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["status"] == "success"
+        assert data["page_size"] == 2
+        assert len(data["results"]) <= 2
+        assert data["total"] > 2
+
+    def test_vehicle_detail_and_missing(self):
+        listing = requests.get(f"{BASE_URL}/vehicles", params={"page_size": 1}).json()["results"][0]
+        found = requests.get(f"{BASE_URL}/vehicles/{listing['id']}")
+        assert found.status_code == 200
+        assert found.json()["vehicle"]["id"] == listing["id"]
+        missing = requests.get(f"{BASE_URL}/vehicles/999999999")
+        assert missing.status_code == 404
+
+    def test_valuation_pdf(self):
+        resp = requests.post(
+            f"{BASE_URL}/reports/valuation",
+            json={
+                "report_id": "pytest",
+                "predicted_price": 2500000,
+                "price_low": 2100000,
+                "price_high": 2900000,
+                "vehicle": {"make": "Suzuki", "model": "Alto", "year": 2019, "city": "Lahore", "mileage": 40000, "engine": 660},
+            },
+        )
+        assert resp.status_code == 200
+        assert resp.headers["Content-Type"].startswith("application/pdf")
+        assert resp.content.startswith(b"%PDF")
+
+    def test_dashboard_summary(self):
+        resp = requests.get(f"{BASE_URL}/dashboard/summary")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["manufacturer_count"] > 0
+        assert data["median_price"] > 0

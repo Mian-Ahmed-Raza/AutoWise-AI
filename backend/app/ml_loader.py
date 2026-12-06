@@ -1,235 +1,153 @@
 """
-Standalone ML loader for AutoWise AI backend
-Loads the trained model and preprocessor without complex imports
+Load the saved model and run inference through the training feature module.
+
+Feature engineering is imported from ml/src so training and prediction cannot drift.
 """
-import pandas as pd
-import numpy as np
-import joblib
-import logging
 import json
+import logging
+import sys
 from pathlib import Path
-from typing import Dict, Any, List
+from typing import Any, Dict
+
+import joblib
+import pandas as pd
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Paths - go up to project root (backend/app/ml_loader.py -> backend/ -> project root)
-BASE_DIR = Path(__file__).parent.parent.parent
-ML_MODEL_DIR = BASE_DIR / "ml" / "models"
-MODEL_PATH = ML_MODEL_DIR / "best_model.pkl"
-PREPROCESSOR_PATH = ML_MODEL_DIR / "preprocessor.pkl"
-METADATA_PATH = ML_MODEL_DIR / "model_metadata.json"
-DATA_PATH = BASE_DIR / "data" / "raw" / "pakistan_used_cars.csv"
+BASE_DIR = Path(__file__).resolve().parent.parent.parent
+ML_SRC = BASE_DIR / "ml" / "src"
+MODEL_DIR = BASE_DIR / "ml" / "models"
+MODEL_PATH = MODEL_DIR / "best_model.pkl"
+PREPROCESSOR_PATH = MODEL_DIR / "preprocessor.pkl"
+METADATA_PATH = MODEL_DIR / "model_metadata.json"
 
-# Reference year for vehicle age
-REFERENCE_YEAR = 2026
+if str(ML_SRC) not in sys.path:
+    sys.path.insert(0, str(ML_SRC))
+
+from feature_engineering import (  # noqa: E402
+    engineer_features,
+    get_categorical_features,
+    get_numerical_features,
+)
 
 
 def load_model():
-    """Load the trained ML model and preprocessor."""
-    model = None
-    preprocessor = None
-    metadata = None
-    
+    model = preprocessor = metadata = None
     try:
         if MODEL_PATH.exists():
             model = joblib.load(MODEL_PATH)
-            logger.info(f"Model loaded from {MODEL_PATH}")
-        
+            logger.info("Model loaded from %s", MODEL_PATH)
         if PREPROCESSOR_PATH.exists():
             preprocessor = joblib.load(PREPROCESSOR_PATH)
-            logger.info(f"Preprocessor loaded from {PREPROCESSOR_PATH}")
-        
+            logger.info("Preprocessor loaded from %s", PREPROCESSOR_PATH)
         if METADATA_PATH.exists():
-            with open(METADATA_PATH, 'r') as f:
-                metadata = json.load(f)
+            metadata = json.loads(METADATA_PATH.read_text(encoding="utf-8"))
             logger.info("Metadata loaded")
-    except Exception as e:
-        logger.error(f"Error loading ML model: {e}")
-    
+    except Exception as exc:
+        logger.error("Error loading ML model: %s", exc)
     return model, preprocessor, metadata
 
 
-# Global model loading
 MODEL, PREPROCESSOR, METADATA = load_model()
 
 
-def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Create features from raw data."""
-    df = df.copy()
-    
-    # Vehicle age
-    df['vehicle_age'] = REFERENCE_YEAR - df['year']
-    df['vehicle_age'] = df['vehicle_age'].clip(lower=0)
-    
-    # Mileage per year
-    df['mileage_per_year'] = df['mileage'] / df['vehicle_age'].replace(0, 1)
-    df['mileage_per_year'] = df['mileage_per_year'].clip(upper=100000)
-    
-    # Engine category
-    conditions = [
-        df['engine'] <= 800,
-        (df['engine'] > 800) & (df['engine'] <= 1300),
-        (df['engine'] > 1300) & (df['engine'] <= 1800),
-        (df['engine'] > 1800) & (df['engine'] <= 2500),
-        df['engine'] > 2500
-    ]
-    choices = ['<800cc', '800-1300cc', '1300-1800cc', '1800-2500cc', '>2500cc']
-    df['engine_category'] = np.select(conditions, choices, default='Unknown')
-    
-    # Mileage category
-    conditions = [
-        df['mileage'] <= 30000,
-        (df['mileage'] > 30000) & (df['mileage'] <= 60000),
-        (df['mileage'] > 60000) & (df['mileage'] <= 100000),
-        (df['mileage'] > 100000) & (df['mileage'] <= 150000),
-        df['mileage'] > 150000
-    ]
-    choices = ['Low (<30k)', '30k-60k', '60k-100k', '100k-150k', 'High (>150k)']
-    df['mileage_category'] = np.select(conditions, choices, default='Unknown')
-    
-    # Age category
-    conditions = [
-        df['vehicle_age'] <= 2,
-        (df['vehicle_age'] > 2) & (df['vehicle_age'] <= 5),
-        (df['vehicle_age'] > 5) & (df['vehicle_age'] <= 10),
-        (df['vehicle_age'] > 10) & (df['vehicle_age'] <= 15),
-        df['vehicle_age'] > 15
-    ]
-    choices = ['New (0-2 yrs)', 'Recent (2-5 yrs)', 'Medium (5-10 yrs)', 
-               'Old (10-15 yrs)', 'Very Old (>15 yrs)']
-    df['age_category'] = np.select(conditions, choices, default='Unknown')
-    
-    # Make model combination
-    df['make_model'] = df['make'].astype(str) + '_' + df['model'].astype(str)
-    
-    # City tier
-    major_cities = ['Lahore', 'Karachi', 'Islamabad', 'Faisalabad', 'Rawalpindi', 'Multan']
-    secondary_cities = ['Peshawar', 'Gujranwala', 'Sialkot', 'Sukkur', 'Hyderabad', 'Quetta']
-    conditions = [
-        df['city'].isin(major_cities),
-        df['city'].isin(secondary_cities),
-        ~df['city'].isin(major_cities + secondary_cities)
-    ]
-    choices = ['Tier1', 'Tier2', 'Tier3']
-    df['city_tier'] = np.select(conditions, choices, default='Unknown')
-    
-    return df
-
-
-def get_numerical_features() -> List[str]:
-    """Get numerical feature names."""
-    return ['year', 'engine', 'mileage', 'vehicle_age', 'mileage_per_year']
-
-
-def get_categorical_features() -> List[str]:
-    """Get categorical feature names."""
-    return ['make', 'model', 'transmission', 'fuel', 'body', 'city', 
-            'registered', 'engine_category', 'mileage_category', 'age_category',
-            'city_tier', 'make_model']
-
-
 def prepare_input(vehicle_data: Dict[str, Any]) -> pd.DataFrame:
-    """Prepare input data for prediction."""
-    df = pd.DataFrame([vehicle_data])
-    df = engineer_features(df)
-    
-    numerical_features = get_numerical_features()
-    categorical_features = get_categorical_features()
-    all_features = numerical_features + categorical_features
-    
-    # Add missing features with default values
-    for feature in all_features:
-        if feature not in df.columns:
-            df[feature] = 'Unknown' if feature in categorical_features else 0
-    
-    # Return only the features that exist
-    available_features = [f for f in all_features if f in df.columns]
-    return df[available_features]
+    """Build one model row with the same columns used at training time."""
+    row = {
+        "make": vehicle_data.get("make") or "Unknown",
+        "model": vehicle_data.get("model") or "Unknown",
+        "year": pd.to_numeric(vehicle_data.get("year"), errors="coerce"),
+        "engine": pd.to_numeric(vehicle_data.get("engine"), errors="coerce"),
+        "mileage": pd.to_numeric(vehicle_data.get("mileage"), errors="coerce"),
+        "city": vehicle_data.get("city") or "Unknown",
+        "transmission": vehicle_data.get("transmission") or "Unknown",
+        "fuel": vehicle_data.get("fuel") or "Unknown",
+        "body": vehicle_data.get("body") or "Unknown",
+        "registered": vehicle_data.get("registered") or "Unknown",
+    }
+    frame = engineer_features(pd.DataFrame([row]))
+    columns = get_numerical_features() + get_categorical_features()
+    for column in columns:
+        if column not in frame.columns:
+            frame[column] = "Unknown" if column in get_categorical_features() else 0
+    return frame.loc[:, columns]
+
+
+def _error_band(prediction: float) -> Dict[str, Any]:
+    """Use the stored test MAE as a symmetric absolute-error band.
+
+    This is the model's average absolute miss on the held-out test set.
+    It is not a prediction interval and it is not a percentage invented around the price.
+    """
+    if not METADATA:
+        return {}
+    model_name = METADATA.get("best_model")
+    metrics = (METADATA.get("metrics") or {}).get(model_name) or {}
+    mae = metrics.get("mae")
+    if mae is None:
+        return {}
+    return {
+        "price_low": round(max(0.0, prediction - float(mae)), 2),
+        "price_high": round(prediction + float(mae), 2),
+        "range_method": "held_out_test_mae",
+        "range_note": (
+            "Lower and upper values are the prediction minus and plus the test-set mean absolute error."
+        ),
+    }
 
 
 def predict(vehicle_data: Dict[str, Any]) -> Dict[str, Any]:
-    """Predict vehicle price."""
-    global MODEL, PREPROCESSOR, METADATA
-    
-    if MODEL is None:
+    if MODEL is None or PREPROCESSOR is None:
         return {
-            'status': 'error',
-            'message': 'ML model not loaded',
-            'predicted_price': None
+            "status": "error",
+            "message": "ML model not loaded",
+            "predicted_price": None,
         }
-    
+
     try:
-        X = prepare_input(vehicle_data)
-        
-        if PREPROCESSOR is not None:
-            X_processed = PREPROCESSOR.transform(X)
-            prediction = MODEL.predict(X_processed)[0]
-        else:
-            prediction = MODEL.predict(X)[0]
-        
-        prediction = max(float(prediction), 0)
-        
+        features = prepare_input(vehicle_data)
+        prediction = float(MODEL.predict(PREPROCESSOR.transform(features))[0])
+        prediction = max(prediction, 0.0)
         result = {
-            'status': 'success',
-            'predicted_price': round(prediction, 2),
-            'currency': 'PKR',
-            'input': vehicle_data
+            "status": "success",
+            "predicted_price": round(prediction, 2),
+            "currency": "PKR",
+            "input": vehicle_data,
+            **_error_band(prediction),
         }
-        
         if METADATA:
-            result['model_name'] = METADATA.get('best_model', 'Unknown')
-            result['model_metrics'] = METADATA.get('metrics', {}).get(
-                METADATA.get('best_model', ''), {}
-            )
-        
+            model_name = METADATA.get("best_model", "Unknown")
+            result["model_name"] = model_name
+            result["model_metrics"] = (METADATA.get("metrics") or {}).get(model_name, {})
         return result
-        
-    except Exception as e:
-        logger.error(f"Prediction error: {e}")
-        return {
-            'status': 'error',
-            'message': str(e),
-            'predicted_price': None
-        }
+    except Exception as exc:
+        logger.error("Prediction error: %s", exc)
+        return {"status": "error", "message": str(exc), "predicted_price": None}
 
 
 def validate_input(vehicle_data: Dict[str, Any]) -> Dict[str, Any]:
-    """Validate input data."""
     errors = []
-    required_fields = ['make', 'model', 'year', 'engine', 'mileage', 'city']
-    
-    for field in required_fields:
-        if field not in vehicle_data or not vehicle_data[field]:
+    if not isinstance(vehicle_data, dict):
+        return {"valid": False, "errors": ["Request body must be an object"]}
+
+    for field in ("make", "model", "year", "engine", "mileage", "city"):
+        if vehicle_data.get(field) in (None, ""):
             errors.append(f"Missing required field: {field}")
-    
-    if 'year' in vehicle_data:
-        try:
-            year = int(vehicle_data['year'])
-            if year < 1990 or year > 2026:
-                errors.append(f"Year must be between 1990 and 2026")
-        except (ValueError, TypeError):
-            errors.append("Year must be a valid number")
-    
-    if 'engine' in vehicle_data:
-        try:
-            engine = int(vehicle_data['engine'])
-            if engine <= 0 or engine > 5000:
-                errors.append(f"Engine capacity must be between 1 and 5000 cc")
-        except (ValueError, TypeError):
-            errors.append("Engine must be a valid number")
-    
-    if 'mileage' in vehicle_data:
-        try:
-            mileage = int(vehicle_data['mileage'])
-            if mileage <= 0 or mileage > 500000:
-                errors.append(f"Mileage must be between 1 and 500,000 km")
-        except (ValueError, TypeError):
-            errors.append("Mileage must be a valid number")
-    
-    return {'valid': len(errors) == 0, 'errors': errors}
+
+    year = pd.to_numeric(vehicle_data.get("year"), errors="coerce")
+    engine = pd.to_numeric(vehicle_data.get("engine"), errors="coerce")
+    mileage = pd.to_numeric(vehicle_data.get("mileage"), errors="coerce")
+
+    if vehicle_data.get("year") not in (None, "") and (pd.isna(year) or year < 1990 or year > 2026):
+        errors.append("Year must be between 1990 and 2026")
+    if vehicle_data.get("engine") not in (None, "") and (pd.isna(engine) or engine <= 0 or engine > 5000):
+        errors.append("Engine capacity must be between 1 and 5000 cc")
+    if vehicle_data.get("mileage") not in (None, "") and (pd.isna(mileage) or mileage <= 0 or mileage > 500000):
+        errors.append("Mileage must be between 1 and 500,000 km")
+
+    return {"valid": len(errors) == 0, "errors": errors}
 
 
 def is_ready() -> bool:
-    """Check if ML model is loaded."""
-    return MODEL is not None
+    return MODEL is not None and PREPROCESSOR is not None

@@ -24,9 +24,11 @@ def create_app():
     app.config['DEBUG'] = DEBUG
     
     # CORS
-    CORS(app, origins=CORS_ORIGINS, resources={
+    raw_origins = CORS_ORIGINS.strip()
+    origins = '*' if raw_origins == '*' else [item.strip() for item in raw_origins.split(',') if item.strip()]
+    CORS(app, resources={
         r"/api/*": {
-            "origins": CORS_ORIGINS,
+            "origins": origins,
             "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
             "allow_headers": ["Content-Type", "Authorization"]
         }

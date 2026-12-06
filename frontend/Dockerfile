@@ -6,8 +6,8 @@ WORKDIR /app
 # Copy package files
 COPY package.json package-lock.json* ./
 
-# Install dependencies
-RUN npm ci --only=production
+# Install dependencies, including the Vite build tooling
+RUN npm ci
 
 # Copy source
 COPY . .
